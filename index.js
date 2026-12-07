@@ -1,7 +1,5 @@
 /**
- * dsh-chat-turn-limit — DeepSeek Harness 版「N 轮自动压缩」插件。
- *
- * 行为对标 magpie-chat-turn-limit，但按 dsh 自己的压缩 seam 重写：
+ * dsh-chat-turn-limit — DeepSeek Harness「N 轮自动压缩」插件。
  *
  * - 计数：当前会话表面（surface）里 `assistant/message` 的数量 = 模型请求次数。
  *   计数从会话日志推导，插件后装、会话恢复、进程重启都自动重建，不需要计数文件。
@@ -9,7 +7,7 @@
  *   压缩较早的历史、保留最近一段原文；压缩后表面变小，计数自然归零。
  * - 压缩：走官方 `ctx.compaction.compactRegion()`（dsh-compaction 抽象服务），
  *   不自己写日志格式、不伪造 usage、不和 UI 相关字段打架；失败只记日志不打断回合，
- *   和内置 dsh-compaction-basic 共用同一把 compaction 锁，天然互斥。
+ *   并发压缩由 dsh 的 compaction 锁互斥。
  */
 
 export const name = 'chat-turn-limit'

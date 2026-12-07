@@ -1,12 +1,10 @@
 # dsh-chat-turn-limit
 
-DeepSeek Harness 版的「N 轮自动压缩」插件，对标 [magpie-chat-turn-limit](https://github.com/xiangyu5230/magpie-chat-turn-limit)，但按 dsh 自己的压缩 seam 重写：
+DeepSeek Harness 的「N 轮自动压缩」插件：
 
 - 会话里累计 **N 次模型请求**（= 当前会话表面上的 `assistant/message` 数量）后，在**下一次模型采样之前**压缩较早的历史，保留最近一段原文，然后继续原会话。
 - 计数直接从会话表面推导，插件后装、会话恢复、进程重启都自动重建；压缩后表面变小，计数自然归零。
 - 压缩走官方 `ctx.compaction.compactRegion()`（`@deepseek-ai/dsh-compaction` 抽象服务），不伪造 `usage.total_tokens`、不写自定义日志格式、不碰 UI 字段。
-
-> 与 magpie 版的区别：Codex 有「读 `usage.total_tokens` 自动压缩」的客户端协议，dsh 没有；dsh 的压缩是真实的一次 LLM 摘要调用，由 `ctx.compaction` 完成。所以本插件触发 dsh 原生压缩，而不是注入信号。
 
 ## 行为
 
@@ -20,10 +18,10 @@ pre-step（每次模型采样前）
        └─ 压缩失败只记日志、继续回合（冷却期内不重试）
 ```
 
-- **计数语义**：一次模型请求 = 表面上的 1 条 `assistant/message`（工具跟进步骤也算，和 magpie 版「工具密集时提前压缩」一致）。
+- **计数语义**：一次模型请求 = 表面上的 1 条 `assistant/message`（工具跟进步骤也算，工具密集时会提前压缩）。
 - **范围选择**：从第一个非 `system/message` 节点开始，切点向前回退到没有未配对工具调用的位置，至少压缩 2 个节点；保留最近 `retainTokens`（有 tokenMeter 时）或 `retainNodes`（兜底）的原文。
 - **绝不拆开工具调用**：切点必须满足「没有 assistant 工具调用跨过它」，`compactRegion` 本身也会再校验一次。
-- **与内置压缩共存**：`dsh-compaction-basic` 仍按 token 压力正常触发；本插件只在轮数达到时补刀。两者共用 `compaction/start` 锁，同一会话同时触发时后到者收到 `busy`，只会记一条警告，不影响回合。
+- **并发安全**：压缩走 dsh 的 `compaction/start~end` 日志锁；同一会话已有一个压缩在进行时，后到者收到 `busy`，只会记一条警告，不影响回合。
 - **重试冷却**：压缩失败（busy / summary / 摘要失败）后默认 60 秒内不再尝试，避免每步都打锁。
 
 ## 配置

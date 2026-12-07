@@ -1,0 +1,14 @@
+# dsh-chat-turn-limit bundle patch
+#
+# 挂一行 host 插件。默认不做任何覆盖：阈值、保留预算都用 index.js 里的默认值。
+# 想改配置，在你的 profile cordis.patch.yml 里按 id 覆盖整段 config（patch 是
+# 整段替换，不是合并）：
+#
+#   - id: chat-turn-limit
+#     name: 'dsh-chat-turn-limit'
+#     config:
+#       turnLimit: 100
+#       retainTokens: 32000
+- insert:
+    - id: chat-turn-limit
+      name: 'dsh-chat-turn-limit'

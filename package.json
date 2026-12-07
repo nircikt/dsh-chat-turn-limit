@@ -1,0 +1,35 @@
+{
+  "name": "dsh-chat-turn-limit",
+  "version": "1.0.0",
+  "description": "dsh 版 N 轮自动压缩：会话模型请求达到阈值后，在下一步采样前压缩较早历史（保留最近原文），计数可从会话表面重建，重启/恢复后自动接管。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "compaction",
+    "turn-limit"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

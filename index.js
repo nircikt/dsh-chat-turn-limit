@@ -43,11 +43,29 @@ const failedAt = new WeakMap()
 /** 已经警告过「拿不到压缩服务」的 session，避免每步刷日志。 */
 const warned = new WeakSet()
 
-/** 取 agent 平面上的压缩服务；root 兜底。 */
+/**
+ * dsh 的压缩后端挂在 agent preset 的隔离 realm 里
+ * （agent.cordis.yml 的 compaction 组声明 isolate: { compaction: true }），
+ * realm 外的 ctx 用 get() 取不到。但实现仍登记在共享的服务 store
+ * （按 realm 私有 symbol 索引），dsh 自己的 preset 管理代码
+ * （dsh-agent-preset-registry/mount.ts）也这样遍历。
+ * 所以取值链：agent.ctx → root ctx → 共享 store 兜底。
+ */
 function compactionOf(ctx, agent) {
   const fromAgent = agent.ctx?.get?.('compaction')
   if (fromAgent) return fromAgent
-  return ctx.get?.('compaction')
+  const fromRoot = ctx.get?.('compaction')
+  if (fromRoot) return fromRoot
+  const store = ctx.reflect?.store
+  if (store !== undefined) {
+    for (const key of Object.getOwnPropertySymbols(store)) {
+      const impl = store[key]
+      if (impl !== undefined && impl.name === 'compaction' && impl.value !== undefined) {
+        return impl.value
+      }
+    }
+  }
+  return undefined
 }
 
 function resolveConfig(raw) {

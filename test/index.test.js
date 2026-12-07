@@ -249,3 +249,13 @@ test('root ctx 兜底取压缩服务', async () => {
   await step(ctx, makeSession(['user', 'reply', 'reply']))
   assert.equal(ctx._calls.length, 1)
 })
+
+test('共享 store 兜底取隔离 realm 的压缩服务', async () => {
+  const ctx = makeCtx()
+  ctx._agentCompaction = undefined
+  ctx.get = () => undefined // agent 与 root 都取不到（realm 隔离）
+  ctx.reflect = { store: { [Symbol('compaction')]: { name: 'compaction', value: ctx.compaction } } }
+  apply(ctx, { turnLimit: 2 })
+  await step(ctx, makeSession(['user', 'reply', 'reply']))
+  assert.equal(ctx._calls.length, 1, '从共享 store 找到隔离 realm 的服务')
+})

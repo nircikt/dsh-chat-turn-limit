@@ -12,8 +12,12 @@
 
 export const name = 'chat-turn-limit'
 
-/** 压缩服务必须存在，否则本插件不激活。 */
-export const inject = ['compaction']
+/**
+ * root ctx 里没有 compaction 服务：dsh 的压缩后端挂在 agent preset 层
+ * （每个 agent 自己的 ctx）。所以本插件不做静态 inject，改为运行时从
+ * `agent.ctx` 取服务；拿不到就跳过，插件本身不 pending。
+ */
+export const inject = []
 
 const DEFAULTS = {
   /** 触发压缩的模型请求次数。 */
@@ -35,6 +39,16 @@ const countMemo = new WeakMap()
 
 /** 每个 session 的失败冷却时间戳。 */
 const failedAt = new WeakMap()
+
+/** 已经警告过「拿不到压缩服务」的 session，避免每步刷日志。 */
+const warned = new WeakSet()
+
+/** 取 agent 平面上的压缩服务；root 兜底。 */
+function compactionOf(ctx, agent) {
+  const fromAgent = agent.ctx?.get?.('compaction')
+  if (fromAgent) return fromAgent
+  return ctx.get?.('compaction')
+}
 
 function resolveConfig(raw) {
   const options = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
@@ -167,6 +181,15 @@ export function apply(ctx, rawConfig) {
     const failed = failedAt.get(session)
     if (failed !== undefined && Date.now() - failed < config.retryCooldownMs) return next()
 
+    const compaction = compactionOf(ctx, agent)
+    if (!compaction) {
+      if (!warned.has(session)) {
+        warned.add(session)
+        ctx.logger?.warn?.('chat-turn-limit: compaction service not mounted on this agent; nothing to trigger')
+      }
+      return next()
+    }
+
     const range = selectRange(ctx, session, config)
     if (range === null) {
       failedAt.set(session, Date.now())
@@ -175,7 +198,7 @@ export function apply(ctx, rawConfig) {
     }
 
     try {
-      const result = await ctx.compaction.compactRegion(range.start, range.end, agent, signal)
+      const result = await compaction.compactRegion(range.start, range.end, agent, signal)
       failedAt.delete(session)
       countMemo.delete(session)
       ctx.logger?.info?.(

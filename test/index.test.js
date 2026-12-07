@@ -42,6 +42,12 @@ function makeCtx(tokenMeter) {
   const listeners = new Map()
   const calls = []
   const logs = { info: [], warn: [] }
+  const compaction = {
+    async compactRegion(start, end) {
+      calls.push({ start, end })
+      return { shadowedSeqs: [start, end], shadowedTokenCount: 123 }
+    },
+  }
   const ctx = {
     on(event, handler) {
       listeners.set(event, handler)
@@ -53,12 +59,9 @@ function makeCtx(tokenMeter) {
       info(message) { logs.info.push(message) },
       warn(message) { logs.warn.push(message) },
     },
-    compaction: {
-      async compactRegion(start, end) {
-        calls.push({ start, end })
-        return { shadowedSeqs: [start, end], shadowedTokenCount: 123 }
-      },
-    },
+    compaction,
+    // dsh 的压缩后端挂在 agent preset 层：agent.ctx 才有 compaction。
+    _agentCompaction: compaction,
     _listeners: listeners,
     _calls: calls,
     _logs: logs,
@@ -71,8 +74,16 @@ async function step(ctx, session) {
   const handler = ctx._listeners.get('agent/pre-step')
   assert.equal(typeof handler, 'function', 'agent/pre-step listener registered')
   let nextCalls = 0
+  const agent = {
+    session,
+    ctx: {
+      get(name) {
+        return name === 'compaction' ? ctx._agentCompaction : undefined
+      },
+    },
+  }
   const decision = await handler(
-    { agent: { session }, signal: new AbortController().signal },
+    { agent, signal: new AbortController().signal },
     async () => {
       nextCalls += 1
       return { kind: 'continue' }
@@ -214,4 +225,27 @@ test('压缩后表面缩小，计数归零，不会重复压缩', async () => {
   session.eventAt = (seq) => (seq === 8 ? EVENTS.reply : EVENTS.user)
   await step(ctx, session)
   assert.equal(ctx._calls.length, 1, '缩小后的表面不再达到阈值')
+})
+
+test('agent 平面没有压缩服务时跳过，只警告一次', async () => {
+  const ctx = makeCtx()
+  apply(ctx, { turnLimit: 2 })
+  ctx._agentCompaction = undefined
+  const session = makeSession(['user', 'reply', 'reply'])
+  const first = await step(ctx, session)
+  assert.equal(first.nextCalls, 1, '回合继续')
+  assert.equal(ctx._calls.length, 0, '不压缩')
+  assert.ok(ctx._logs.warn.some((line) => line.includes('compaction service not mounted')))
+  const warnings = ctx._logs.warn.length
+  await step(ctx, session)
+  assert.equal(ctx._logs.warn.length, warnings, '同一会话不重复警告')
+})
+
+test('root ctx 兜底取压缩服务', async () => {
+  const ctx = makeCtx()
+  ctx._agentCompaction = undefined
+  ctx.get = (name) => (name === 'compaction' ? ctx.compaction : undefined)
+  apply(ctx, { turnLimit: 2 })
+  await step(ctx, makeSession(['user', 'reply', 'reply']))
+  assert.equal(ctx._calls.length, 1)
 })

@@ -4,7 +4,7 @@ DeepSeek Harness 的「N 轮自动压缩」插件：
 
 - 会话里累计 **N 次模型请求**（= 当前会话表面上的 `assistant/message` 数量）后，在**下一次模型采样之前**压缩较早的历史，保留最近一段原文，然后继续原会话。
 - 计数直接从会话表面推导，插件后装、会话恢复、进程重启都自动重建；压缩后表面变小，计数自然归零。
-- 压缩走官方 `ctx.compaction.compactRegion()`（`@deepseek-ai/dsh-compaction` 抽象服务），不伪造 `usage.total_tokens`、不写自定义日志格式、不碰 UI 字段。
+- 压缩走官方 `ctx.compaction.compactRegion()`（`@deepseek-ai/dsh-compaction` 抽象服务，服务实例从 agent 平面获取），不伪造 `usage.total_tokens`、不写自定义日志格式、不碰 UI 字段。
 
 ## 行为
 
